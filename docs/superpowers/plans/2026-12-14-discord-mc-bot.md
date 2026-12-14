@@ -540,7 +540,7 @@ Bastian meldet sich an. Die Konsolenschritte kann Claude per Computer Use übern
 
 - [ ] **Step 1: Packen.** Run: `npm test && npm run package` · Expected: alle Tests PASS, `dist/bot.zip` enthält `src/`. Fehlt `zip` in WSL, zuerst `sudo apt install zip`.
 - [ ] **Step 2: `mc-worker` anlegen:** Runtime `nodejs24.x`, Rolle `LabRole`, Handler `src/worker.handler`, Timeout 840 s, 256 MB, Env `LAUNCH_TEMPLATE_NAME=mc-server-lt`, Zip hochladen. Unter *Asynchronous invocation* Retry attempts auf **0** setzen.
-- [ ] **Step 3: `mc-interactions` anlegen:** gleiche Runtime und Rolle, Handler `src/interactions.handler`, Timeout 10 s, 256 MB, Env `DISCORD_PUBLIC_KEY`, `WORKER_FUNCTION_NAME=mc-worker`, gleiches Zip.
+- [ ] **Step 3: `mc-interactions` anlegen:** gleiche Runtime und Rolle, Handler `src/interactions.handler`, Timeout 10 s, 512 MB (Kaltstart unter Discords 3-s-Grenze halten), Env `DISCORD_PUBLIC_KEY`, `WORKER_FUNCTION_NAME=mc-worker`, gleiches Zip.
 - [ ] **Step 4: HTTP API anlegen:** Route `POST /interactions` → `mc-interactions`, Stage `$default`. Die Invoke-URL notieren.
 - [ ] **Step 5: Endpoint in Discord eintragen:** Developer Portal → *Interactions Endpoint URL* = `<Invoke-URL>/interactions` → Speichern.
   Expected: Discord speichert ohne Fehler (PING/PONG erfolgreich). Bei Fehler im CloudWatch-Log von `mc-interactions` nach 401 suchen.
