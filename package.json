@@ -1,0 +1,14 @@
+{
+  "name": "mc-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "package": "rm -rf dist && mkdir dist && zip -r dist/bot.zip src"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-ec2": "^3.1189.0",
+    "@aws-sdk/client-lambda": "^3.1189.0"
+  }
+}
