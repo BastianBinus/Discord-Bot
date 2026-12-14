@@ -1,9 +1,10 @@
 import { EC2Client } from '@aws-sdk/client-ec2';
-import { findServer, launchServer } from './instances.mjs';
+import { findServer, findAllServers, launchServer, requestStop } from './instances.mjs';
 import { editOriginal } from './discord/followup.mjs';
 import { waitFor } from './wait.mjs';
 import { statusText, START_TIMEOUT, startFailed } from './messages.mjs';
 
+const DUPLICATE_BUFFER_MS = 15_000;
 const RUNNING_TIMEOUT_MS = 120_000;
 const RUNNING_INTERVAL_MS = 5_000;
 const READY_TIMEOUT_MS = 660_000;
@@ -17,7 +18,14 @@ export function createWorker({ ec2, fetchFn, sleep, now, env }) {
       const existing = await findServer(ec2);
       if (existing) return await edit(statusText(existing));
 
-      await launchServer(ec2, env.LAUNCH_TEMPLATE_NAME);
+      const ownId = await launchServer(ec2, env.LAUNCH_TEMPLATE_NAME);
+
+      // Puffer: EC2 zeigt neue Instanzen erst nach einigen Sekunden an. Danach aufräumen:
+      // Gibt es eine ältere Instanz, bekommt die eigene den Stop-Tag und fährt sich selbst herunter.
+      // Alle Worker wenden dieselbe Regel an, also bleibt genau eine Instanz übrig.
+      await sleep(DUPLICATE_BUFFER_MS);
+      const [oldest] = await findAllServers(ec2);
+      if (oldest && oldest.instanceId !== ownId) await requestStop(ec2, ownId);
 
       const running = await waitFor(
         async () => { const s = await findServer(ec2); return s?.state === 'running' && s.publicIp ? s : null; },

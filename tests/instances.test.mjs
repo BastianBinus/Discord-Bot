@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findServer, launchServer, requestStop } from '../src/instances.mjs';
+import { findServer, findAllServers, launchServer, requestStop } from '../src/instances.mjs';
 
 const fakeEc2 = (response) => {
   const sent = [];
@@ -45,4 +45,16 @@ test('requestStop setzt nur den Stop-Tag', async () => {
   await requestStop(ec2, 'i-1');
   assert.equal(ec2.sent[0].constructor.name, 'CreateTagsCommand');
   assert.deepEqual(ec2.sent[0].input, { Resources: ['i-1'], Tags: [{ Key: 'stop-requested', Value: 'true' }] });
+});
+test('findAllServers gibt alle Treffer, älteste zuerst', async () => {
+  const young = { ...instance, InstanceId: 'i-young', LaunchTime: new Date('2026-12-14T10:00:05Z') };
+  const old = { ...instance, InstanceId: 'i-old', LaunchTime: new Date('2026-12-14T10:00:00Z') };
+  const all = await findAllServers(fakeEc2({ Reservations: [{ Instances: [young] }, { Instances: [old] }] }));
+  assert.deepEqual(all.map((s) => s.instanceId), ['i-old', 'i-young']);
+});
+test('findServer nimmt bei mehreren Treffern die älteste', async () => {
+  const young = { ...instance, InstanceId: 'i-young', LaunchTime: new Date('2026-12-14T10:00:05Z') };
+  const old = { ...instance, InstanceId: 'i-old', LaunchTime: new Date('2026-12-14T10:00:00Z') };
+  const s = await findServer(fakeEc2({ Reservations: [{ Instances: [young, old] }] }));
+  assert.equal(s.instanceId, 'i-old');
 });

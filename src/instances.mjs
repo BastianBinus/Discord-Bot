@@ -3,22 +3,30 @@ import { DescribeInstancesCommand, RunInstancesCommand, CreateTagsCommand } from
 // Den Zustand des Servers führen nur die EC2-Tags, es gibt keine Datenbank.
 const tag = (tags = [], key) => tags.find((t) => t.Key === key)?.Value ?? null;
 
-export async function findServer(ec2) {
+// Alle laufenden Minecraft-Instanzen, älteste zuerst (LaunchTime, bei Gleichstand Instance-ID).
+// Die feste Reihenfolge sorgt dafür, dass alle Lambdas dieselbe Instanz als "die eine" ansehen.
+export async function findAllServers(ec2) {
   const res = await ec2.send(new DescribeInstancesCommand({
     Filters: [
       { Name: 'tag:app', Values: ['mc'] },
       { Name: 'instance-state-name', Values: ['pending', 'running'] },
     ],
   }));
-  const inst = (res.Reservations ?? []).flatMap((r) => r.Instances ?? [])[0];
-  if (!inst) return null;
-  return {
-    instanceId: inst.InstanceId,
-    state: inst.State.Name,
-    publicIp: inst.PublicIpAddress ?? null,
-    mcStatus: tag(inst.Tags, 'mc-status'),
-    stopRequested: tag(inst.Tags, 'stop-requested') === 'true',
-  };
+  const time = (i) => (i.LaunchTime ? new Date(i.LaunchTime).getTime() : 0);
+  return (res.Reservations ?? [])
+    .flatMap((r) => r.Instances ?? [])
+    .sort((a, b) => time(a) - time(b) || a.InstanceId.localeCompare(b.InstanceId))
+    .map((inst) => ({
+      instanceId: inst.InstanceId,
+      state: inst.State.Name,
+      publicIp: inst.PublicIpAddress ?? null,
+      mcStatus: tag(inst.Tags, 'mc-status'),
+      stopRequested: tag(inst.Tags, 'stop-requested') === 'true',
+    }));
+}
+
+export async function findServer(ec2) {
+  return (await findAllServers(ec2))[0] ?? null;
 }
 
 export async function launchServer(ec2, templateName) {

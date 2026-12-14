@@ -26,7 +26,7 @@
 
 ## Review Focus
 
-1. **Zwei /start kurz nacheinander:** Es darf nur eine Instanz entstehen. Der Worker prüft vor `RunInstances` noch einmal, ob eine läuft (Task 6, `worker startet nicht, wenn schon ein Server läuft`).
+1. **Zwei /start kurz nacheinander:** Es darf nur eine Instanz übrig bleiben. Der Worker prüft vor `RunInstances` noch einmal, ob eine läuft, und räumt nach 15 s Puffer eine jüngere Doppel-Instanz per Stop-Tag auf (Task 6, `worker startet nicht, wenn schon ein Server läuft`).
 2. **API Gateway liefert den Body base64-kodiert:** Die Signaturprüfung muss trotzdem klappen (Task 1, `getRawBody dekodiert base64`).
 3. **Instanz `pending` ohne öffentliche IP:** /status zeigt «IP folgt» statt `undefined` oder `null` (Task 4, `statusText ohne IP`).
 4. **`ready` kommt nie:** Der Nutzer bekommt den Timeout-Text, nicht einfach keine Antwort (Task 6, `worker meldet Timeout`).
@@ -426,7 +426,7 @@ test('/stop zweimal setzt den Tag nicht erneut', async () => {
   - `waitFor(check: () => Promise<T|null>, { intervalMs, timeoutMs, sleep, now }): Promise<T|null>`. Gibt den ersten Wert ungleich null zurück, oder `null` nach Ablauf der Zeit.
   - `createWorker({ ec2, fetchFn, sleep, now, env }): ({ applicationId, token }) => Promise<void>`; `export const handler`
 
-Ablauf: Gibt `findServer` schon einen Server zurück → Nachricht auf `statusText` setzen, fertig. Sonst `launchServer`, dann auf `state === 'running' && publicIp` warten (120 000 ms) → Nachricht bearbeiten. Danach auf `mcStatus === 'ready'` warten (660 000 ms, alle 10 000 ms) → Nachricht bearbeiten. Läuft eine Wartezeit ab → `START_TIMEOUT`. Jeder Fehler → `startFailed(err.message)`, wird mit `console.error` geloggt und **nicht** weitergeworfen.
+Ablauf: Gibt `findServer` schon einen Server zurück → Nachricht auf `statusText` setzen, fertig. Sonst `launchServer`. **Puffer gegen Doppelstart (nach Review ergänzt):** 15 000 ms warten, dann `findAllServers` (älteste zuerst); ist die älteste nicht die eigene Instanz, setzt der Worker auf der eigenen den Stop-Tag (`requestStop`) und begleitet die älteste weiter. Dann auf `state === 'running' && publicIp` warten (120 000 ms) → Nachricht bearbeiten. Danach auf `mcStatus === 'ready'` warten (660 000 ms, alle 10 000 ms) → Nachricht bearbeiten. Läuft eine Wartezeit ab → `START_TIMEOUT`. Jeder Fehler → `startFailed(err.message)`, wird mit `console.error` geloggt und **nicht** weitergeworfen.
 
 - [ ] **Step 1: Fehlschlagende Tests schreiben**
 
