@@ -1,0 +1,102 @@
+#!/bin/bash
+# Verwaltet von Ansible. Laeuft jede Minute (minecraft-idle.timer).
+# Faehrt den Server herunter, wenn der Bot es verlangt (Tag stop-requested=true)
+# oder wenn zu lange niemand spielt. Vorher wird die Welt nach S3 gesichert.
+#
+# Bricht ein Schritt ab (set -e), wird NICHT heruntergefahren: "shutdown" loescht
+# die Instanz samt Welt. Der Timer versucht es nach einer Minute erneut.
+set -euo pipefail
+
+REGION="{{ aws_region }}"
+PORT="{{ minecraft_port }}"
+SERVER_DIR="{{ minecraft_server_dir }}"
+WORLD="{{ minecraft_level_name }}"
+BACKUP_URL="s3://{{ world_bucket }}/{{ world_s3_key }}"
+IDLE_MINUTES="{{ idle_minutes }}"
+SETUP_MINUTES="{{ idle_setup_minutes }}"
+
+IMDS="http://169.254.169.254/latest"
+STATE_DIR="${STATE_DIRECTORY:-/var/lib/minecraft-idle}"
+READY_FILE="$STATE_DIR/was-ready"          # Server war einmal "ready"
+EMPTY_FILE="$STATE_DIR/empty-minutes"      # Minuten ohne Spieler
+
+# --- Instanz-Metadaten (IMDSv2: erst Token holen, dann damit lesen) ---
+TOKEN=$(curl -sSf --max-time 5 -X PUT "$IMDS/api/token" \
+  -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
+
+metadata() {
+  curl -sS --max-time 5 -H "X-aws-ec2-metadata-token: $TOKEN" "$@"
+}
+
+# Gibt den Tag-Wert aus. 404 = Tag fehlt (leer). Andere Fehler brechen ab,
+# damit eine Stoerung nicht als "nie ready" gilt.
+read_tag() {
+  local answer code
+  answer=$(metadata -w '\n%{http_code}' "$IMDS/meta-data/tags/instance/$1")
+  code=${answer##*$'\n'}
+  case "$code" in
+    200) echo "${answer%$'\n'*}" ;;
+    404) ;;
+    *) echo "Tag $1 nicht lesbar (HTTP $code)" >&2; return 1 ;;
+  esac
+}
+
+# --- Herunterfahren: gleicher Ablauf fuer Stop-Befehl und Leerlauf ---
+shut_down() {
+  echo "Herunterfahren: $1"
+
+  # Nur Anzeige fuer /status. Ein Fehler hier darf das Backup nicht verhindern.
+  local instance_id
+  instance_id=$(metadata -f "$IMDS/meta-data/instance-id")
+  aws ec2 create-tags --region "$REGION" --resources "$instance_id" \
+    --tags Key=mc-status,Value=stopping \
+    || echo "WARNUNG: Tag mc-status=stopping nicht gesetzt" >&2
+
+  # Nie "ready" = halb eingerichtet: kein Backup, sonst ueberschreibt eine
+  # leere Welt das echte Backup.
+  if [[ -f "$READY_FILE" ]]; then
+    systemctl stop minecraft               # Minecraft speichert beim Beenden
+    tar -czf /tmp/world.tar.gz -C "$SERVER_DIR" "$WORLD"
+    aws s3 cp /tmp/world.tar.gz "$BACKUP_URL" --region "$REGION" --only-show-errors
+    echo "Welt gesichert: $BACKUP_URL"
+  else
+    echo "Server war nie ready, kein Backup"
+  fi
+
+  shutdown -h now                          # Launch Template: terminate
+}
+
+# --- Pruefung ---
+stop_requested=$(read_tag stop-requested)
+mc_status=$(read_tag mc-status)
+
+# Lokal merken: Nach einem gescheiterten Backup steht der Tag schon auf
+# "stopping", der naechste Versuch muss die Welt trotzdem sichern.
+if [[ "$mc_status" == ready && ! -f "$READY_FILE" ]]; then
+  echo 0 > "$EMPTY_FILE"                   # Einrichtungszeit zaehlt nicht als Leerlauf
+  touch "$READY_FILE"
+fi
+
+if [[ "$stop_requested" == true ]]; then
+  shut_down "vom Bot verlangt"
+  exit 0
+fi
+
+# Jeder Spieler haelt eine offene TCP-Verbindung zum Minecraft-Port
+connections=$(ss -Htn state established "( sport = :$PORT )" | wc -l)
+if (( connections > 0 )); then
+  empty=0
+else
+  empty=$(( $(cat "$EMPTY_FILE" 2>/dev/null || echo 0) + 1 ))
+fi
+echo "$empty" > "$EMPTY_FILE"
+
+# Waehrend der Einrichtung gilt die laengere Frist
+limit=$SETUP_MINUTES
+if [[ -f "$READY_FILE" ]]; then
+  limit=$IDLE_MINUTES
+fi
+
+if (( empty >= limit )); then
+  shut_down "seit $empty Minuten keine Spieler"
+fi
