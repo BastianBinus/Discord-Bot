@@ -1,0 +1,96 @@
+locals {
+  user_data = <<-EOT
+    #!/bin/bash
+    set -euxo pipefail
+    exec > >(tee -a /var/log/minecraft-bootstrap.log) 2>&1
+
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y ansible-core unzip curl
+
+    curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+    unzip -q -o /tmp/awscliv2.zip -d /tmp
+    /tmp/aws/install --update
+
+    mkdir -p /opt/ansible
+    /usr/local/bin/aws s3 cp "s3://${data.aws_s3_bucket.minecraft.bucket}/ansible/ansible.zip" /tmp/ansible.zip --region ${var.aws_region}
+    unzip -o /tmp/ansible.zip -d /opt/ansible
+
+    export PATH=$PATH:/usr/local/bin
+    cd /opt/ansible
+    ansible-playbook site.yml \
+      -e minecraft_version=${var.minecraft_version} \
+      -e world_bucket=${data.aws_s3_bucket.minecraft.bucket} \
+      -e aws_region=${var.aws_region}
+  EOT
+}
+
+resource "aws_launch_template" "minecraft" {
+  name                   = "minecraft-server"
+  description            = "Minecraft-Server, per Ansible eingerichtet"
+  image_id               = data.aws_ami.ubuntu.id
+  instance_type          = var.instance_type
+  key_name               = var.key_name
+  vpc_security_group_ids = [aws_security_group.minecraft.id]
+  user_data              = base64encode(local.user_data)
+  update_default_version = true
+
+  iam_instance_profile {
+    name = var.instance_profile_name
+  }
+
+  block_device_mappings {
+    device_name = "/dev/sda1"
+
+    ebs {
+      volume_size           = 20
+      volume_type           = "gp3"
+      delete_on_termination = true
+    }
+  }
+
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+
+  tag_specifications {
+    resource_type = "instance"
+
+    tags = {
+      Name    = "minecraft-server"
+      Project = "m346-lb3-minecraft"
+    }
+  }
+}
+
+resource "aws_instance" "test" {
+  count = var.create_test_instance ? 1 : 0
+
+  launch_template {
+    id      = aws_launch_template.minecraft.id
+    version = "$Latest"
+  }
+
+  depends_on = [aws_s3_object.ansible_zip]
+}
+
+output "bucket_name" {
+  value = data.aws_s3_bucket.minecraft.bucket
+}
+
+output "launch_template_name" {
+  value = aws_launch_template.minecraft.name
+}
+
+output "security_group_id" {
+  value = aws_security_group.minecraft.id
+}
+
+output "test_instance_public_ip" {
+  value = try(aws_instance.test[0].public_ip, "keine Test-Instanz")
+}
+
+output "ssh_command" {
+  value = try("ssh -i labsuser.pem ubuntu@${aws_instance.test[0].public_ip}", "keine Test-Instanz")
+}

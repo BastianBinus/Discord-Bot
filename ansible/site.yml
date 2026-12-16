@@ -1,0 +1,6 @@
+---
+- name: Minecraft-Server einrichten
+  hosts: minecraft
+  become: true
+  roles:
+    - minecraft

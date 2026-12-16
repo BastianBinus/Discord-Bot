@@ -1,0 +1,3 @@
+bucket_name      = "m346-minecraft-lb3-denis-2026"
+allowed_ssh_cidr = "DEINE.IP.HIER/32"
+aws_region       = "us-east-1"

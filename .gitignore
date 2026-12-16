@@ -2,3 +2,9 @@ node_modules/
 dist/
 .env
 .superpowers/
+terraform/.terraform/
+terraform/build/
+terraform/*.tfstate*
+terraform/terraform.tfvars
+*.pem
+.aws/

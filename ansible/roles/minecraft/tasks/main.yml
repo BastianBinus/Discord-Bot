@@ -1,0 +1,137 @@
+---
+- name: Java installieren
+  ansible.builtin.apt:
+    name: "{{ java_package }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Gruppe fuer Minecraft anlegen
+  ansible.builtin.group:
+    name: "{{ minecraft_group }}"
+    system: true
+
+- name: Benutzer fuer Minecraft anlegen
+  ansible.builtin.user:
+    name: "{{ minecraft_user }}"
+    group: "{{ minecraft_group }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ minecraft_home }}"
+    create_home: true
+
+- name: Serverordner anlegen
+  ansible.builtin.file:
+    path: "{{ minecraft_server_dir }}"
+    state: directory
+    owner: "{{ minecraft_user }}"
+    group: "{{ minecraft_group }}"
+    mode: "0755"
+
+- name: Versions-Manifest von Mojang laden
+  ansible.builtin.uri:
+    url: https://piston-meta.mojang.com/mc/game/version_manifest_v2.json
+    return_content: true
+  register: mc_manifest
+
+- name: Details-URL der gewuenschten Version bestimmen
+  ansible.builtin.set_fact:
+    mc_version_url: "{{ (mc_manifest.json.versions | selectattr('id', 'equalto', minecraft_version) | first).url }}"
+
+- name: Versionsdetails laden
+  ansible.builtin.uri:
+    url: "{{ mc_version_url }}"
+    return_content: true
+  register: mc_version
+
+- name: Benoetigte Java-Version anzeigen
+  ansible.builtin.debug:
+    msg: "Minecraft {{ minecraft_version }} braucht Java {{ mc_version.json.javaVersion.majorVersion }}"
+
+- name: Server-JAR herunterladen (mit Pruefsumme)
+  ansible.builtin.get_url:
+    url: "{{ mc_version.json.downloads.server.url }}"
+    dest: "{{ minecraft_server_dir }}/server.jar"
+    checksum: "sha1:{{ mc_version.json.downloads.server.sha1 }}"
+    owner: "{{ minecraft_user }}"
+    group: "{{ minecraft_group }}"
+    mode: "0644"
+  notify: Minecraft neu starten
+
+- name: EULA-Datei schreiben
+  ansible.builtin.copy:
+    content: "eula={{ minecraft_eula | lower }}\n"
+    dest: "{{ minecraft_server_dir }}/eula.txt"
+    owner: "{{ minecraft_user }}"
+    group: "{{ minecraft_group }}"
+    mode: "0644"
+
+- name: server.properties aus Vorlage erstellen
+  ansible.builtin.template:
+    src: server.properties.j2
+    dest: "{{ minecraft_server_dir }}/server.properties"
+    owner: "{{ minecraft_user }}"
+    group: "{{ minecraft_group }}"
+    mode: "0644"
+  notify: Minecraft neu starten
+
+- name: Pruefen, ob schon eine Welt auf dem Server liegt
+  ansible.builtin.stat:
+    path: "{{ minecraft_server_dir }}/{{ minecraft_level_name }}"
+  register: world_dir
+
+- name: Pruefen, ob eine gespeicherte Welt in S3 existiert
+  ansible.builtin.command: >-
+    aws s3api head-object --bucket {{ world_bucket }}
+    --key {{ world_s3_key }} --region {{ aws_region }}
+  register: world_head
+  changed_when: false
+  failed_when:
+    - world_head.rc != 0
+    - "'404' not in world_head.stderr"
+    - "'Not Found' not in world_head.stderr"
+  when:
+    - world_bucket | length > 0
+    - not world_dir.stat.exists
+
+- name: Welt aus S3 herunterladen
+  ansible.builtin.command: >-
+    aws s3 cp s3://{{ world_bucket }}/{{ world_s3_key }}
+    /tmp/world.tar.gz --region {{ aws_region }}
+  when:
+    - world_bucket | length > 0
+    - not world_dir.stat.exists
+    - world_head.rc | default(1) == 0
+
+- name: Welt in den Serverordner entpacken
+  ansible.builtin.unarchive:
+    src: /tmp/world.tar.gz
+    dest: "{{ minecraft_server_dir }}"
+    remote_src: true
+    owner: "{{ minecraft_user }}"
+    group: "{{ minecraft_group }}"
+  when:
+    - world_bucket | length > 0
+    - not world_dir.stat.exists
+    - world_head.rc | default(1) == 0
+
+- name: Temporaere Welt-Datei loeschen
+  ansible.builtin.file:
+    path: /tmp/world.tar.gz
+    state: absent
+
+- name: systemd-Dienst anlegen
+  ansible.builtin.template:
+    src: minecraft.service.j2
+    dest: /etc/systemd/system/minecraft.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Minecraft neu starten
+
+- name: Minecraft-Dienst aktivieren und starten
+  ansible.builtin.systemd:
+    name: minecraft
+    enabled: true
+    state: started
+    daemon_reload: true

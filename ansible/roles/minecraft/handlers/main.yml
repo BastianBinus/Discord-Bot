@@ -1,0 +1,5 @@
+---
+- name: Minecraft neu starten
+  ansible.builtin.systemd:
+    name: minecraft
+    state: restarted

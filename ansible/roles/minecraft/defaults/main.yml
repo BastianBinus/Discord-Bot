@@ -1,0 +1,27 @@
+---
+minecraft_user: minecraft
+minecraft_group: minecraft
+minecraft_home: /opt/minecraft
+minecraft_server_dir: "{{ minecraft_home }}/server"
+# Java-Paket: muss zur gewaehlten Minecraft-Version passen
+java_package: openjdk-21-jre-headless
+
+# Minecraft
+minecraft_version: "1.21.11"
+# Mit true bestaetigst du die Minecraft-EULA (https://aka.ms/MinecraftEULA)
+minecraft_eula: true
+minecraft_memory_min: 512M
+minecraft_memory_max: 1G
+
+# server.properties
+minecraft_port: 25565
+minecraft_motd: "Minecraft-Server per Discord (LB3)"
+minecraft_max_players: 10
+minecraft_difficulty: normal
+minecraft_gamemode: survival
+minecraft_level_name: world
+
+# Welt in S3 (leer = keine S3-Anbindung, z.B. beim lokalen Test)
+world_bucket: ""
+aws_region: us-east-1
+world_s3_key: "world/world.tar.gz"

@@ -7,7 +7,9 @@ Discord-Bot, der auf AWS einen Minecraft-Server startet, den Status meldet und i
 | Ordner | Inhalt | Verantwortlich |
 |---|---|---|
 | `bot/` | Discord-Bot: Lambda `mc-interactions` und `mc-worker` (Node.js 24), Tests, Skripte | Bastian |
-| `docs/` | Implementierungsplan | – |
+| `ansible/` | Playbook (Rolle `minecraft`): Java, Server-JAR, Konfiguration, Welt aus S3, systemd-Dienst | Denis |
+| `terraform/` | AWS-Basis: Launch Template `minecraft-server`, Security Group, Playbook-Upload nach S3 | Denis |
+| `docs/` | Implementierungsplan, Doku EC2/Ansible (`ec2-ansible-denis.md`) | – |
 
 ## Bot
 
