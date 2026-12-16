@@ -33,3 +33,10 @@ world_s3_key: "world/world.tar.gz"
 tag_instance_ready: false
 # Wie lange auf "Done" im Minecraft-Log gewartet wird (Sekunden)
 minecraft_ready_timeout: 900
+
+# Automatisches Abschalten (nur auf EC2)
+# Nach so vielen Minuten ohne Spieler: Welt sichern und herunterfahren
+idle_minutes: 10
+# Notbremse, wenn der Server nie "ready" wird (z.B. Playbook gescheitert).
+# Muss laenger sein als Einrichtung + minecraft_ready_timeout.
+idle_setup_minutes: 30
