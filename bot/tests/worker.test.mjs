@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorker } from '../src/worker.mjs';
 
-const env = { LAUNCH_TEMPLATE_NAME: 'mc-server-lt' };
+const env = { LAUNCH_TEMPLATE_NAME: 'minecraft-server' };
 const clock = () => { let t = 0; return { now: () => t, sleep: async (ms) => { t += ms; } }; };
 const inst = (state, ip, status) => ({ InstanceId: 'i-1', State: { Name: state }, PublicIpAddress: ip,
   Tags: status ? [{ Key: 'mc-status', Value: status }] : [] });

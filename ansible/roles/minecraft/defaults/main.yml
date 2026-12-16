@@ -10,8 +10,9 @@ java_package: openjdk-21-jre-headless
 minecraft_version: "1.21.11"
 # Mit true bestaetigst du die Minecraft-EULA (https://aka.ms/MinecraftEULA)
 minecraft_eula: true
-minecraft_memory_min: 512M
-minecraft_memory_max: 1G
+# t3.medium hat 4 GB RAM; 2 GB fuer Minecraft, Rest fuer System und Ansible
+minecraft_memory_min: 1G
+minecraft_memory_max: 2G
 
 # server.properties
 minecraft_port: 25565
@@ -25,3 +26,10 @@ minecraft_level_name: world
 world_bucket: ""
 aws_region: us-east-1
 world_s3_key: "world/world.tar.gz"
+
+# Auf EC2 (per User Data auf true gesetzt): nach dem Start den Tag
+# mc-status=ready an die eigene Instanz haengen, damit der Discord-Bot
+# "bereit" melden kann. Lokal (WSL) bleibt es aus.
+tag_instance_ready: false
+# Wie lange auf "Done" im Minecraft-Log gewartet wird (Sekunden)
+minecraft_ready_timeout: 900

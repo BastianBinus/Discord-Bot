@@ -35,9 +35,9 @@ test('findServer ohne IP und ohne Status-Tag gibt null-Felder', async () => {
 });
 test('launchServer nutzt das Launch Template in Version $Default', async () => {
   const ec2 = fakeEc2({ Instances: [{ InstanceId: 'i-9' }] });
-  assert.equal(await launchServer(ec2, 'mc-server-lt'), 'i-9');
+  assert.equal(await launchServer(ec2, 'minecraft-server'), 'i-9');
   assert.deepEqual(ec2.sent[0].input, {
-    LaunchTemplate: { LaunchTemplateName: 'mc-server-lt', Version: '$Default' }, MinCount: 1, MaxCount: 1,
+    LaunchTemplate: { LaunchTemplateName: 'minecraft-server', Version: '$Default' }, MinCount: 1, MaxCount: 1,
   });
 });
 test('requestStop setzt nur den Stop-Tag', async () => {

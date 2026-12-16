@@ -15,7 +15,7 @@ aws lambda create-function --region $REGION \
   --function-name mc-worker --runtime nodejs24.x --role "$ROLE" \
   --handler src/worker.handler --zip-file fileb://bot.zip \
   --timeout 840 --memory-size 256 \
-  --environment "Variables={LAUNCH_TEMPLATE_NAME=mc-server-lt}" \
+  --environment "Variables={LAUNCH_TEMPLATE_NAME=minecraft-server}" \
   --query FunctionArn --output text
 aws lambda wait function-active-v2 --region $REGION --function-name mc-worker
 aws lambda put-function-event-invoke-config --region $REGION \

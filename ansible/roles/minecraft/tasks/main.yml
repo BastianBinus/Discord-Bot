@@ -129,9 +129,53 @@
     mode: "0644"
   notify: Minecraft neu starten
 
+- name: systemd die neue Dienstdatei einlesen lassen
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+# Ausstehende Neustarts jetzt ausfuehren statt am Ende des Plays.
+# Sonst wuerde der Server nach dem ready-Tag noch einmal neu starten.
+- name: Ausstehende Handler jetzt ausfuehren
+  ansible.builtin.meta: flush_handlers
+
 - name: Minecraft-Dienst aktivieren und starten
   ansible.builtin.systemd:
     name: minecraft
     enabled: true
     state: started
-    daemon_reload: true
+
+# --- Bereit-Meldung an den Discord-Bot (nur auf EC2) ---
+- name: Bereit-Meldung an den Bot
+  when: tag_instance_ready | bool
+  block:
+    # Der Port ist schon offen, bevor die Welt geladen ist.
+    # Erst "Done (...)" im Log heisst: Spieler koennen beitreten.
+    - name: Warten, bis Minecraft "Done" meldet
+      ansible.builtin.wait_for:
+        path: "{{ minecraft_server_dir }}/logs/latest.log"
+        search_regex: 'Done \('
+        timeout: "{{ minecraft_ready_timeout }}"
+
+    # IMDSv2 ist im Launch Template Pflicht: erst Token holen, dann damit lesen
+    - name: Token fuer die Instanz-Metadaten holen
+      ansible.builtin.uri:
+        url: http://169.254.169.254/latest/api/token
+        method: PUT
+        headers:
+          X-aws-ec2-metadata-token-ttl-seconds: "300"
+        return_content: true
+      register: imds_token
+
+    - name: Eigene Instance-ID lesen
+      ansible.builtin.uri:
+        url: http://169.254.169.254/latest/meta-data/instance-id
+        headers:
+          X-aws-ec2-metadata-token: "{{ imds_token.content }}"
+        return_content: true
+      register: instance_id
+
+    - name: Tag mc-status=ready setzen
+      ansible.builtin.command: >-
+        aws ec2 create-tags --region {{ aws_region }}
+        --resources {{ instance_id.content }}
+        --tags Key=mc-status,Value=ready

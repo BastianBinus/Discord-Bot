@@ -7,18 +7,45 @@ Discord-Bot, der auf AWS einen Minecraft-Server startet, den Status meldet und i
 | Ordner | Inhalt | Verantwortlich |
 |---|---|---|
 | `bot/` | Discord-Bot: Lambda `mc-interactions` und `mc-worker` (Node.js 24), Tests, Skripte | Bastian |
-| `ansible/` | Playbook (Rolle `minecraft`): Java, Server-JAR, Konfiguration, Welt aus S3, systemd-Dienst | Denis |
-| `terraform/` | AWS-Basis: Launch Template `minecraft-server`, Security Group, Playbook-Upload nach S3 | Denis |
-| `docs/` | Implementierungsplan, Doku EC2/Ansible (`ec2-ansible-denis.md`) | – |
+| `ansible/` | Playbook (Rolle `minecraft`): Java, Server-JAR, Konfiguration, Welt aus S3, systemd-Dienst, Bereit-Meldung | Denis |
+| `terraform/` | Ganze AWS-Basis: Launch Template, Security Group, Playbook-Upload, Bot-Lambdas, HTTP API | Denis + Bastian |
+| `docs/` | Implementierungsplan, Doku EC2/Ansible (`ec2-ansible-denis.md`), Übergabe an Lion (`uebergabe-lion.md`) | – |
 
-## Bot
+## Schnittstellen (gelten für alle Teile)
+
+| Was | Wert |
+|---|---|
+| Region | `us-east-1` |
+| Launch Template | `minecraft-server` (Version `$Default` = neueste) |
+| Tag, an dem der Bot den Server erkennt | `app=mc` |
+| Status-Tag `mc-status` | `provisioning` (Start) → `ready` (Playbook, nach «Done») → `stopping` (Shutdown-Skript) |
+| Stop-Anforderung vom Bot | Tag `stop-requested=true`, die Lambda terminiert nie selbst |
+| Welt in S3 | `world/world.tar.gz`, erstellt mit `tar -czf world.tar.gz world` in `/opt/minecraft/server` |
+| Minecraft-Port | 25565 |
+
+## Alles aufbauen (neuer Learner-Lab-Account)
+
+1. Lab starten, Zugangsdaten unter «AWS Details → AWS CLI» in `~/.aws/credentials` eintragen (ändern sich bei jedem Start, nie ins Git).
+2. S3-Bucket von Hand anlegen (us-east-1, Versionierung an). Terraform darf ihn im Learner Lab nicht verwalten.
+3. Terraform:
+   ```bash
+   cd terraform
+   cp terraform.tfvars.example terraform.tfvars   # bucket_name und allowed_ssh_cidr eintragen
+   terraform init
+   terraform apply
+   ```
+   Nur **eine Person** führt `apply` aus (lokaler Zustand).
+4. Ausgabe `discord_interactions_url` im Discord Developer Portal unter «Interactions Endpoint URL» eintragen.
+
+Die Slash-Commands liegen bei Discord und müssen nach einem Account-Wechsel nicht neu registriert werden.
+
+## Bot entwickeln
 
 ```bash
 cd bot
 npm ci
 npm test              # alle Tests
-npm run package       # erzeugt dist/bot.zip für Lambda
 ```
 
 - `bot/scripts/register-commands.mjs` registriert /start, /status, /stop bei Discord (Bot-Token nur in der Shell setzen, nie committen).
-- `bot/scripts/deploy.sh` legt in CloudShell beide Lambdas, die HTTP API und die Berechtigung an (nur für einen leeren Account; wird später durch Terraform ersetzt).
+- `bot/scripts/deploy.sh` ist der alte Weg ohne Terraform (CloudShell, nur für einen leeren Account).

@@ -21,7 +21,8 @@ locals {
     ansible-playbook site.yml \
       -e minecraft_version=${var.minecraft_version} \
       -e world_bucket=${data.aws_s3_bucket.minecraft.bucket} \
-      -e aws_region=${var.aws_region}
+      -e aws_region=${var.aws_region} \
+      -e tag_instance_ready=true
   EOT
 }
 
@@ -34,6 +35,10 @@ resource "aws_launch_template" "minecraft" {
   vpc_security_group_ids = [aws_security_group.minecraft.id]
   user_data              = base64encode(local.user_data)
   update_default_version = true
+
+  # Lions Shutdown-Skript beendet mit "shutdown -h": die Instanz wird dann
+  # terminiert statt nur gestoppt (die Welt liegt in S3, nicht auf der Platte).
+  instance_initiated_shutdown_behavior = "terminate"
 
   iam_instance_profile {
     name = var.instance_profile_name
@@ -52,6 +57,8 @@ resource "aws_launch_template" "minecraft" {
   metadata_options {
     http_endpoint = "enabled"
     http_tokens   = "required"
+    # Instanz kann ihre eigenen Tags (z. B. stop-requested) ueber die Metadaten lesen
+    instance_metadata_tags = "enabled"
   }
 
   tag_specifications {
@@ -60,6 +67,10 @@ resource "aws_launch_template" "minecraft" {
     tags = {
       Name    = "minecraft-server"
       Project = "m346-lb3-minecraft"
+      # Schnittstelle zum Bot: daran erkennt die Lambda "unseren" Server
+      app = "mc"
+      # Status fuer /status; das Playbook setzt ihn am Ende auf "ready"
+      "mc-status" = "provisioning"
     }
   }
 }
