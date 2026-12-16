@@ -1,0 +1,27 @@
+---
+# Backup und automatisches Abschalten (Teil Lion)
+- name: Skript fuer Backup und Abschalten ablegen
+  ansible.builtin.template:
+    src: minecraft-idle.sh.j2
+    dest: /usr/local/sbin/minecraft-idle
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: systemd-Dienst und Timer fuer die Leerlaufpruefung anlegen
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - minecraft-idle.service
+    - minecraft-idle.timer
+
+- name: Leerlaufpruefung aktivieren und starten
+  ansible.builtin.systemd:
+    name: minecraft-idle.timer
+    daemon_reload: true
+    enabled: true
+    state: started
