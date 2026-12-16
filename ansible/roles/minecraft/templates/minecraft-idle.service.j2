@@ -1,0 +1,10 @@
+[Unit]
+Description=Minecraft: Stop-Tag und Leerlauf pruefen, Welt sichern, herunterfahren
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# oneshot: Solange ein Backup laeuft, startet der Timer keinen zweiten Lauf
+Type=oneshot
+ExecStart=/usr/local/sbin/minecraft-idle
+StateDirectory=minecraft-idle
