@@ -7,7 +7,7 @@ Discord-Bot, der auf AWS einen Minecraft-Server startet, den Status meldet und i
 | Ordner | Inhalt | Verantwortlich |
 |---|---|---|
 | `bot/` | Discord-Bot: Lambda `mc-interactions` und `mc-worker` (Node.js 24), Tests, Skripte | Bastian |
-| `ansible/` | Playbook (Rolle `minecraft`): Java, Server-JAR, Konfiguration, Welt aus S3, systemd-Dienst, Bereit-Meldung | Denis |
+| `ansible/` | Playbook (Rolle `minecraft`): Java, Server-JAR, Konfiguration, Welt aus S3, systemd-Dienst, Bereit-Meldung, Backup und automatisches Abschalten | Denis + Lion |
 | `terraform/` | Ganze AWS-Basis: Launch Template, Security Group, Playbook-Upload, Bot-Lambdas, HTTP API | Denis + Bastian |
 | `docs/` | Implementierungsplan, Doku EC2/Ansible (`ec2-ansible-denis.md`), Übergabe an Lion (`uebergabe-lion.md`) | – |
 
@@ -22,6 +22,7 @@ Discord-Bot, der auf AWS einen Minecraft-Server startet, den Status meldet und i
 | Stop-Anforderung vom Bot | Tag `stop-requested=true`, die Lambda terminiert nie selbst |
 | Welt in S3 | `world/world.tar.gz`, erstellt mit `tar -czf world.tar.gz world` in `/opt/minecraft/server` |
 | Minecraft-Port | 25565 |
+| Automatisches Abschalten | Timer `minecraft-idle` auf der Instanz, jede Minute: bei `stop-requested=true` oder nach 10 Min. ohne Spieler (`idle_minutes`) Welt sichern und herunterfahren. Log: `journalctl -u minecraft-idle` |
 
 ## Alles aufbauen (neuer Learner-Lab-Account)
 
