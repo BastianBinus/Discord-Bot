@@ -29,6 +29,18 @@ export async function findServer(ec2) {
   return (await findAllServers(ec2))[0] ?? null;
 }
 
+// Zustand einer bestimmten Instanz (pending, running, shutting-down, terminated, ...).
+// Gibt es sie nicht mehr, gilt sie als terminated.
+export async function instanceState(ec2, instanceId) {
+  try {
+    const res = await ec2.send(new DescribeInstancesCommand({ InstanceIds: [instanceId] }));
+    return res.Reservations?.[0]?.Instances?.[0]?.State?.Name ?? 'terminated';
+  } catch (err) {
+    if (err.name === 'InvalidInstanceID.NotFound') return 'terminated';
+    throw err;
+  }
+}
+
 export async function launchServer(ec2, templateName) {
   const res = await ec2.send(new RunInstancesCommand({
     LaunchTemplate: { LaunchTemplateName: templateName, Version: '$Default' },

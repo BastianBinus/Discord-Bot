@@ -32,6 +32,19 @@ export function createHandler({ ec2, lambda, env }) {
         if (!server) return reply(NO_SERVER);
         if (server.mcStatus === 'stopping' || server.stopRequested) return reply(ALREADY_STOPPING);
         await requestStop(ec2, server.instanceId);
+        // Asynchron: Der Worker wartet, bis die Instanz herunterfährt, und
+        // ersetzt dann "Stop angefordert …" durch die Bestätigung.
+        await lambda.send(new InvokeCommand({
+          FunctionName: env.WORKER_FUNCTION_NAME,
+          InvocationType: 'Event',
+          Payload: Buffer.from(JSON.stringify({
+            action: 'stop',
+            applicationId: interaction.application_id,
+            token: interaction.token,
+            instanceId: server.instanceId,
+            wasReady: server.mcStatus === 'ready',
+          })),
+        }));
         return reply(STOP_REQUESTED);
       }
 

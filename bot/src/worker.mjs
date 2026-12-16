@@ -1,18 +1,43 @@
 import { EC2Client } from '@aws-sdk/client-ec2';
-import { findServer, findAllServers, launchServer, requestStop } from './instances.mjs';
+import { findServer, findAllServers, launchServer, requestStop, instanceState } from './instances.mjs';
 import { editOriginal } from './discord/followup.mjs';
 import { waitFor } from './wait.mjs';
-import { statusText, START_TIMEOUT, startFailed } from './messages.mjs';
+import {
+  statusText, START_TIMEOUT, startFailed,
+  STOPPED_SAVED, STOPPED_NO_BACKUP, STOP_TIMEOUT, stopCheckFailed,
+} from './messages.mjs';
 
 const DUPLICATE_BUFFER_MS = 15_000;
 const RUNNING_TIMEOUT_MS = 120_000;
 const RUNNING_INTERVAL_MS = 5_000;
 const READY_TIMEOUT_MS = 660_000;
 const READY_INTERVAL_MS = 10_000;
+// Lions Timer prüft jede Minute, dann Backup und Herunterfahren: 10 Min. reichen gut
+const STOP_TIMEOUT_MS = 600_000;
+const STOP_INTERVAL_MS = 10_000;
+
+// Wartet nach /stop, bis die Instanz herunterfährt, und bestätigt es in Discord.
+// Lions Skript fährt nur herunter, wenn das Backup geklappt hat. Herunterfahren
+// heisst also: Welt gesichert (sofern der Server vorher bereit war).
+async function confirmStop({ ec2, sleep, now, edit, instanceId, wasReady }) {
+  try {
+    const down = await waitFor(
+      async () => (['shutting-down', 'terminated'].includes(await instanceState(ec2, instanceId)) ? true : null),
+      { intervalMs: STOP_INTERVAL_MS, timeoutMs: STOP_TIMEOUT_MS, sleep, now },
+    );
+    if (!down) return await edit(STOP_TIMEOUT);
+    await edit(wasReady ? STOPPED_SAVED : STOPPED_NO_BACKUP);
+  } catch (err) {
+    // Nie weiterwerfen (wie beim Start)
+    console.error(err);
+    try { await edit(stopCheckFailed(err.message)); } catch (e) { console.error(e); }
+  }
+}
 
 export function createWorker({ ec2, fetchFn, sleep, now, env }) {
-  return async ({ applicationId, token }) => {
+  return async ({ action = 'start', applicationId, token, instanceId, wasReady }) => {
     const edit = (content) => editOriginal({ applicationId, token, content }, fetchFn);
+    if (action === 'stop') return confirmStop({ ec2, sleep, now, edit, instanceId, wasReady });
     try {
       // Zweite Prüfung: Zwei /start kurz nacheinander dürfen nur eine Instanz starten.
       const existing = await findServer(ec2);

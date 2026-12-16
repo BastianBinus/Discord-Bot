@@ -19,7 +19,7 @@ Discord-Bot, der auf AWS einen Minecraft-Server startet, den Status meldet und i
 | Launch Template | `minecraft-server` (Version `$Default` = neueste) |
 | Tag, an dem der Bot den Server erkennt | `app=mc` |
 | Status-Tag `mc-status` | `provisioning` (Start) → `ready` (Playbook, nach «Done») → `stopping` (Shutdown-Skript) |
-| Stop-Anforderung vom Bot | Tag `stop-requested=true`, die Lambda terminiert nie selbst |
+| Stop-Anforderung vom Bot | Tag `stop-requested=true`, die Lambda terminiert nie selbst. Danach wartet der Worker, bis die Instanz herunterfährt, und bestätigt es in Discord |
 | Welt in S3 | `world/world.tar.gz`, erstellt mit `tar -czf world.tar.gz world` in `/opt/minecraft/server` |
 | Minecraft-Port | 25565 |
 | Automatisches Abschalten | Timer `minecraft-idle` auf der Instanz, jede Minute: bei `stop-requested=true` oder nach 10 Min. ohne Spieler (`idle_minutes`) Welt sichern und herunterfahren. Log: `journalctl -u minecraft-idle` |
@@ -27,7 +27,9 @@ Discord-Bot, der auf AWS einen Minecraft-Server startet, den Status meldet und i
 ## Alles aufbauen (neuer Learner-Lab-Account)
 
 1. Lab starten, Zugangsdaten unter «AWS Details → AWS CLI» in `~/.aws/credentials` eintragen (ändern sich bei jedem Start, nie ins Git).
-2. S3-Bucket von Hand anlegen (us-east-1, Versionierung an). Terraform darf ihn im Learner Lab nicht verwalten.
+2. S3-Bucket von Hand anlegen (us-east-1) und Versionierung einschalten:
+   `aws s3api put-bucket-versioning --bucket <name> --versioning-configuration Status=Enabled`.
+   Terraform darf den Bucket im Learner Lab nicht verwalten. Ohne Versionierung überschreibt jedes Backup die vorherige Welt endgültig.
 3. Terraform:
    ```bash
    cd terraform

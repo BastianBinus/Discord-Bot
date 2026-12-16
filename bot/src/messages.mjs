@@ -7,6 +7,12 @@ export const UNKNOWN_COMMAND = 'Unbekannter Befehl.';
 
 export const startFailed = (message) => `Start fehlgeschlagen: ${message}`;
 
+// Bestätigung nach /stop (der Worker bearbeitet die Antwort "Stop angefordert …")
+export const STOPPED_SAVED = 'Server gestoppt, Welt gesichert.';
+export const STOPPED_NO_BACKUP = 'Server gestoppt. Er war noch nicht bereit, deshalb wurde nichts gesichert.';
+export const STOP_TIMEOUT = 'Der Stop dauert länger als erwartet. Prüfe es mit /status.';
+export const stopCheckFailed = (message) => `Stop angefordert, aber die Bestätigung ist fehlgeschlagen: ${message}`;
+
 // Prüfreihenfolge: kein Server → herunterfahren → bereit → eingerichtet
 export function statusText(server) {
   if (!server) return 'Server ist aus. Starte ihn mit /start.';
