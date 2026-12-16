@@ -1,4 +1,13 @@
 ---
+# Zuerst, damit sich ein doppelt gestarteter Server schon waehrend der
+# Einrichtung abschaltet. Nur auf EC2: lokal wuerde es den eigenen Rechner
+# herunterfahren.
+- name: Backup und automatisches Abschalten einrichten
+  ansible.builtin.include_tasks: idle.yml
+  when:
+    - tag_instance_ready | bool
+    - world_bucket | length > 0
+
 - name: Java installieren
   ansible.builtin.apt:
     name: "{{ java_package }}"
