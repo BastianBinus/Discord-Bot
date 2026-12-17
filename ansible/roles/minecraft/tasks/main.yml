@@ -7,12 +7,19 @@
   when:
     - tag_instance_ready | bool
     - world_bucket | length > 0
+    - not minecraft_bake | bool
+
+# Im vorgebauten AMI ist Java schon da: dann kein "apt update" (spart Zeit)
+- name: Pruefen, ob Java schon installiert ist
+  ansible.builtin.stat:
+    path: /usr/bin/java
+  register: java_bin
 
 - name: Java installieren
   ansible.builtin.apt:
     name: "{{ java_package }}"
     state: present
-    update_cache: true
+    update_cache: "{{ not java_bin.stat.exists }}"
     cache_valid_time: 3600
 
 - name: Gruppe fuer Minecraft anlegen
@@ -147,15 +154,20 @@
 - name: Ausstehende Handler jetzt ausfuehren
   ansible.builtin.meta: flush_handlers
 
+# Im Bake-Modus weder aktivieren noch starten: Ein aktivierter Dienst wuerde
+# beim Booten aus dem AMI vor Ansible starten und eine leere Welt erzeugen.
 - name: Minecraft-Dienst aktivieren und starten
   ansible.builtin.systemd:
     name: minecraft
     enabled: true
     state: started
+  when: not minecraft_bake | bool
 
 # --- Bereit-Meldung an den Discord-Bot (nur auf EC2) ---
 - name: Bereit-Meldung an den Bot
-  when: tag_instance_ready | bool
+  when:
+    - tag_instance_ready | bool
+    - not minecraft_bake | bool
   block:
     # Der Port ist schon offen, bevor die Welt geladen ist.
     # Erst "Done (...)" im Log heisst: Spieler koennen beitreten.

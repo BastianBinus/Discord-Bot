@@ -3,3 +3,4 @@
   ansible.builtin.systemd:
     name: minecraft
     state: restarted
+  when: not minecraft_bake | bool

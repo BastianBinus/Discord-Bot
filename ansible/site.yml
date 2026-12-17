@@ -2,5 +2,7 @@
 - name: Minecraft-Server einrichten
   hosts: minecraft
   become: true
+  # Die Rolle braucht keine Facts: spart ein paar Sekunden pro Start
+  gather_facts: false
   roles:
     - minecraft

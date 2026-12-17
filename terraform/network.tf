@@ -17,6 +17,18 @@ data "aws_ami" "ubuntu" {
   }
 }
 
+# Neuestes eigenes Basis-Image aus scripts/bake-ami.sh
+data "aws_ami" "baked" {
+  count       = var.use_baked_ami ? 1 : 0
+  most_recent = true
+  owners      = ["self"]
+
+  filter {
+    name   = "name"
+    values = ["minecraft-base-*"]
+  }
+}
+
 resource "aws_security_group" "minecraft" {
   name        = "minecraft-sg"
   description = "SSH (nur eigene IP) und Minecraft"

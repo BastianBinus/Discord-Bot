@@ -4,13 +4,21 @@ locals {
     set -euxo pipefail
     exec > >(tee -a /var/log/minecraft-bootstrap.log) 2>&1
 
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update
-    apt-get install -y ansible-core unzip curl
+    echo "ZEIT bootstrap-start $(date +%T)"
 
-    curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
-    unzip -q -o /tmp/awscliv2.zip -d /tmp
-    /tmp/aws/install --update
+    # Im vorgebauten AMI (scripts/bake-ami.sh) ist beides schon da
+    export DEBIAN_FRONTEND=noninteractive
+    if ! command -v ansible-playbook >/dev/null; then
+      apt-get update
+      apt-get install -y ansible-core unzip curl
+    fi
+
+    if [ ! -x /usr/local/bin/aws ]; then
+      curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+      unzip -q -o /tmp/awscliv2.zip -d /tmp
+      /tmp/aws/install --update
+    fi
+    echo "ZEIT pakete-fertig $(date +%T)"
 
     mkdir -p /opt/ansible
     /usr/local/bin/aws s3 cp "s3://${data.aws_s3_bucket.minecraft.bucket}/ansible/ansible.zip" /tmp/ansible.zip --region ${var.aws_region}
@@ -23,13 +31,15 @@ locals {
       -e world_bucket=${data.aws_s3_bucket.minecraft.bucket} \
       -e aws_region=${var.aws_region} \
       -e tag_instance_ready=true
+    echo "ZEIT ansible-fertig $(date +%T)"
   EOT
 }
 
 resource "aws_launch_template" "minecraft" {
-  name                   = "minecraft-server"
-  description            = "Minecraft-Server, per Ansible eingerichtet"
-  image_id               = data.aws_ami.ubuntu.id
+  name        = "minecraft-server"
+  description = "Minecraft-Server, per Ansible eingerichtet"
+  # Mit use_baked_ami: vorgebautes AMI (Java, Ansible, AWS CLI, Server-JAR)
+  image_id               = var.use_baked_ami ? data.aws_ami.baked[0].id : data.aws_ami.ubuntu.id
   instance_type          = var.instance_type
   key_name               = var.key_name
   vpc_security_group_ids = [aws_security_group.minecraft.id]

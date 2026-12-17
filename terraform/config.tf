@@ -63,3 +63,9 @@ variable "create_test_instance" {
   type    = bool
   default = false
 }
+
+variable "use_baked_ami" {
+  description = "Vorgebautes AMI aus scripts/bake-ami.sh verwenden (schnellerer Start)"
+  type        = bool
+  default     = false
+}

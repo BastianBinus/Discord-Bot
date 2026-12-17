@@ -40,3 +40,8 @@ idle_minutes: 10
 # Notbremse, wenn der Server nie "ready" wird (z.B. Playbook gescheitert).
 # Muss laenger sein als Einrichtung + minecraft_ready_timeout.
 idle_setup_minutes: 30
+
+# Bake-Modus: baut nur das Basis-Image (AMI) vor. Installiert Java, legt
+# Benutzer, Server-JAR und Dienst an, startet Minecraft aber NICHT.
+# Sonst laege im AMI eine frische Welt und die Welt aus S3 wuerde nie geladen.
+minecraft_bake: false
