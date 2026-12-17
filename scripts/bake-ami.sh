@@ -19,8 +19,17 @@ USER_DATA=$(mktemp)
 cat > "$USER_DATA" <<UD
 #!/bin/bash
 set -euxo pipefail
-# Ergebnis immer in die Konsole schreiben und danach ausschalten
-trap 'echo "BAKE_RESULT=\$?"; shutdown -h now' EXIT
+# Ergebnis als Tag an die eigene Instanz haengen und danach ausschalten
+# (das Konsolen-Log einer gestoppten Instanz ist leer)
+fertig() {
+  rc=\$?
+  set +e
+  TOKEN=\$(curl -s -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
+  ID=\$(curl -s -H "X-aws-ec2-metadata-token: \$TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+  /usr/local/bin/aws ec2 create-tags --region $REGION --resources "\$ID" --tags Key=bake-result,Value=\$rc
+  shutdown -h now
+}
+trap fertig EXIT
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get upgrade -y
@@ -54,15 +63,10 @@ echo "Bau-Instanz: $INSTANCE_ID (dauert ein paar Minuten)"
 aws ec2 wait instance-running --instance-ids "$INSTANCE_ID"
 aws ec2 wait instance-stopped --instance-ids "$INSTANCE_ID"
 
-RESULT=""
-for _ in $(seq 1 20); do
-  RESULT=$(aws ec2 get-console-output --instance-id "$INSTANCE_ID" --latest \
-    --query Output --output text | grep -o 'BAKE_RESULT=[0-9]*' | tail -1 || true)
-  [ -n "$RESULT" ] && break
-  sleep 15
-done
-if [ "$RESULT" != "BAKE_RESULT=0" ]; then
-  echo "Bau fehlgeschlagen oder kein Ergebnis (${RESULT:-leer})."
+RESULT=$(aws ec2 describe-tags --filters "Name=resource-id,Values=$INSTANCE_ID" Name=key,Values=bake-result \
+  --query 'Tags[0].Value' --output text)
+if [ "$RESULT" != "0" ]; then
+  echo "Bau fehlgeschlagen (bake-result=$RESULT)."
   echo "Instanz $INSTANCE_ID bleibt gestoppt zum Nachschauen."
   exit 1
 fi
